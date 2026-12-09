@@ -1,158 +1,329 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowRight,
+  Calendar,
+  GraduationCap,
+  Hash,
+  Lock,
+  Mail,
+  User,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, User, Hash, GraduationCap, Calendar, AlertCircle } from 'lucide-react';
+import AuthLayout from '../components/auth/AuthLayout';
+import AuthField from '../components/auth/AuthField';
+import AuthSelect from '../components/auth/AuthSelect';
+import PasswordStrength from '../components/auth/PasswordStrength';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const YEARS = ['1st Year', '2nd Year', '3rd Year', '4th Year', 'Masters', 'PhD'];
+
+const INITIAL_FORM = {
+  name: '',
+  email: '',
+  collegeId: '',
+  department: '',
+  year: '',
+  password: '',
+  confirmPassword: '',
+};
 
 const Signup = () => {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    collegeId: '',
-    department: '',
-    year: ''
-  });
+  const [formData, setFormData] = useState(INITIAL_FORM);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  
+
   const { register } = useAuth();
   const navigate = useNavigate();
 
+  const validateField = (name, value, values = formData) => {
+    switch (name) {
+      case 'name':
+        if (!value.trim()) return 'Full name is required';
+        if (value.trim().length < 2) return 'Please enter your full name';
+        return '';
+      case 'email':
+        if (!value.trim()) return 'Email is required';
+        if (!EMAIL_PATTERN.test(value.trim())) return 'Enter a valid email address';
+        return '';
+      case 'collegeId':
+        if (!value.trim()) return 'College ID is required';
+        if (value.trim().length < 3) return 'College ID looks too short';
+        return '';
+      case 'department':
+        if (!value.trim()) return 'Department is required';
+        return '';
+      case 'year':
+        if (!value) return 'Select your year';
+        return '';
+      case 'password':
+        if (!value) return 'Password is required';
+        if (value.length < 8) return 'Use at least 8 characters';
+        return '';
+      case 'confirmPassword':
+        if (!value) return 'Confirm your password';
+        if (value !== values.password) return 'Passwords do not match';
+        return '';
+      default:
+        return '';
+    }
+  };
+
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setError('');
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+      // Keep dependent fields in sync once the user edits the password.
+      if (name === 'password' && prev.confirmPassword) {
+        setFieldErrors((errors) => ({
+          ...errors,
+          confirmPassword: validateField('confirmPassword', prev.confirmPassword, next),
+        }));
+      }
+      if (fieldErrors[name]) {
+        setFieldErrors((errors) => ({ ...errors, [name]: validateField(name, value, next) }));
+      }
+      return next;
+    });
+  };
+
+  const handleBlur = (e) => {
+    const { name, value } = e.target;
+    setFieldErrors((prev) => ({ ...prev, [name]: validateField(name, value) }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
 
+    const errors = Object.keys(INITIAL_FORM).reduce((acc, name) => {
+      const message = validateField(name, formData[name]);
+      if (message) acc[name] = message;
+      return acc;
+    }, {});
+
+    if (!agreed) errors.terms = 'Please accept the terms to continue';
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) return;
+
+    setLoading(true);
     try {
-      await register(formData);
+      await register({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        collegeId: formData.collegeId.trim(),
+        department: formData.department.trim(),
+        year: formData.year,
+      });
       navigate('/feed');
     } catch (err) {
-      setError(err.response?.data?.msg || 'Failed to register. Please check your details.');
+      if (err.response?.data?.msg) {
+        setError(err.response.data.msg);
+      } else if (err.request) {
+        setError('Could not reach the server. Check your connection and try again.');
+      } else {
+        setError('Failed to create your account. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Create an account
-        </h2>
-        <p className="mt-2 text-center text-sm text-gray-600">
-          Or{' '}
-          <Link to="/login" className="font-medium text-orange-500 hover:text-orange-400">
-            sign in to your existing account
+    <AuthLayout
+      title="Create your account"
+      subtitle="Join your campus community — it only takes a minute."
+      footer={
+        <p className="text-center text-[15px] text-gray-500">
+          Already have an account?{' '}
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1 font-semibold text-[#FF4D4D] transition-colors hover:text-[#E63E3E]"
+          >
+            Sign in
+            <ArrowRight className="h-4 w-4" />
           </Link>
         </p>
-      </div>
+      }
+    >
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="animate-[authFadeUp_0.5s_ease-out_0.06s_both] space-y-5"
+      >
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 p-3.5"
+          >
+            <AlertCircle className="mt-0.5 h-[18px] w-[18px] shrink-0 text-red-500" />
+            <p className="text-sm font-medium text-red-700">{error}</p>
+          </div>
+        )}
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow-sm border border-gray-100 sm:rounded-2xl sm:px-10">
-          <form className="space-y-6" onSubmit={handleSubmit}>
-            {error && (
-              <div className="bg-red-50 p-4 rounded-md flex items-center gap-3 border border-red-100">
-                <AlertCircle className="h-5 w-5 text-red-500" />
-                <p className="text-sm text-red-700">{error}</p>
-              </div>
-            )}
+        <AuthField
+          label="Full name"
+          name="name"
+          type="text"
+          icon={User}
+          autoComplete="name"
+          placeholder="John Doe"
+          value={formData.name}
+          error={fieldErrors.name}
+          onChange={handleChange}
+          onBlur={handleBlur}
+        />
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Full Name</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <User className="h-5 w-5 text-gray-400" />
-                </div>
-                <input type="text" name="name" required value={formData.name} onChange={handleChange}
-                  className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 border focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                  placeholder="John Doe" />
-              </div>
-            </div>
+        <AuthField
+          label="Email address"
+          name="email"
+          type="email"
+          icon={Mail}
+          autoComplete="email"
+          inputMode="email"
+          placeholder="you@college.edu"
+          value={formData.email}
+          error={fieldErrors.email}
+          onChange={handleChange}
+          onBlur={handleBlur}
+        />
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Email address</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Mail className="h-5 w-5 text-gray-400" />
-                </div>
-                <input type="email" name="email" required value={formData.email} onChange={handleChange}
-                  className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 border focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                  placeholder="you@college.edu" />
-              </div>
-            </div>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <AuthField
+            label="College ID"
+            name="collegeId"
+            type="text"
+            icon={Hash}
+            autoComplete="off"
+            placeholder="ABC12345"
+            value={formData.collegeId}
+            error={fieldErrors.collegeId}
+            onChange={handleChange}
+            onBlur={handleBlur}
+          />
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Password</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock className="h-5 w-5 text-gray-400" />
-                </div>
-                <input type="password" name="password" required value={formData.password} onChange={handleChange}
-                  className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 border focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                  placeholder="••••••••" />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700">College ID</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Hash className="h-5 w-5 text-gray-400" />
-                </div>
-                <input type="text" name="collegeId" required value={formData.collegeId} onChange={handleChange}
-                  className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 border focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                  placeholder="ABC12345" />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Department</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <GraduationCap className="h-5 w-5 text-gray-400" />
-                </div>
-                <input type="text" name="department" required value={formData.department} onChange={handleChange}
-                  className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 border focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                  placeholder="Computer Science" />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Year</label>
-              <div className="mt-1 relative rounded-md shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Calendar className="h-5 w-5 text-gray-400" />
-                </div>
-                <select name="year" required value={formData.year} onChange={handleChange}
-                  className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-3 border focus:ring-orange-500 focus:border-orange-500 transition-colors">
-                  <option value="" disabled>Select Year</option>
-                  <option value="1st Year">1st Year</option>
-                  <option value="2nd Year">2nd Year</option>
-                  <option value="3rd Year">3rd Year</option>
-                  <option value="4th Year">4th Year</option>
-                  <option value="Masters">Masters</option>
-                  <option value="PhD">PhD</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-orange-500 hover:bg-orange-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {loading ? 'Creating account...' : 'Create account'}
-              </button>
-            </div>
-          </form>
+          <AuthField
+            label="Department"
+            name="department"
+            type="text"
+            icon={GraduationCap}
+            autoComplete="organization-title"
+            placeholder="Computer Science"
+            value={formData.department}
+            error={fieldErrors.department}
+            onChange={handleChange}
+            onBlur={handleBlur}
+          />
         </div>
-      </div>
-    </div>
+
+        <AuthSelect
+          label="Year"
+          name="year"
+          icon={Calendar}
+          value={formData.year}
+          error={fieldErrors.year}
+          onChange={handleChange}
+          onBlur={handleBlur}
+        >
+          <option value="">Select your year</option>
+          {YEARS.map((year) => (
+            <option key={year} value={year}>
+              {year}
+            </option>
+          ))}
+        </AuthSelect>
+
+        <div>
+          <AuthField
+            label="Password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            icon={Lock}
+            autoComplete="new-password"
+            placeholder="Create a password"
+            value={formData.password}
+            error={fieldErrors.password}
+            showPasswordToggle
+            showPassword={showPassword}
+            onTogglePassword={() => setShowPassword((prev) => !prev)}
+            onChange={handleChange}
+            onBlur={handleBlur}
+          />
+          <PasswordStrength password={formData.password} />
+        </div>
+
+        <AuthField
+          label="Confirm password"
+          name="confirmPassword"
+          type={showConfirmPassword ? 'text' : 'password'}
+          icon={Lock}
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          value={formData.confirmPassword}
+          error={fieldErrors.confirmPassword}
+          showPasswordToggle
+          showPassword={showConfirmPassword}
+          onTogglePassword={() => setShowConfirmPassword((prev) => !prev)}
+          onChange={handleChange}
+          onBlur={handleBlur}
+        />
+
+        <div>
+          <label
+            htmlFor="terms"
+            className="flex cursor-pointer select-none items-start gap-2.5 text-sm text-gray-600"
+          >
+            <input
+              id="terms"
+              name="terms"
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => {
+                setAgreed(e.target.checked);
+                if (e.target.checked) {
+                  setFieldErrors((prev) => ({ ...prev, terms: '' }));
+                }
+              }}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-[#FF4D4D] focus:ring-2 focus:ring-[#FF4D4D]/40"
+            />
+            <span>
+              I agree to the Terms of Service and Privacy Policy, and to keep Unifye a respectful
+              space for everyone on campus.
+            </span>
+          </label>
+          {fieldErrors.terms && (
+            <p className="mt-1.5 text-[13px] font-medium text-red-600">{fieldErrors.terms}</p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF4D4D] px-5 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-red-200 transition-all duration-200 hover:bg-[#E63E3E] hover:shadow-xl hover:shadow-red-200 focus:outline-none focus:ring-2 focus:ring-[#FF4D4D] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+        >
+          {loading ? (
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              Creating your account…
+            </>
+          ) : (
+            <>
+              Create account
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
+      </form>
+    </AuthLayout>
   );
 };
 
